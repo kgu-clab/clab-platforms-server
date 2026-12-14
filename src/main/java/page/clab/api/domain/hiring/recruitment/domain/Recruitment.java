@@ -21,11 +21,14 @@ import page.clab.api.global.exception.ErrorCode;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class Recruitment {
 
+    private static final long RESULT_VIEW_DAYS = 7;
+
     private Long id;
     private String title;
     private String teamIntroduction;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
+    private LocalDateTime announcementDate;
     private String processTimeline;
     private ApplicationType applicationType;
     private String jobDescription;
@@ -39,6 +42,7 @@ public class Recruitment {
         Optional.ofNullable(recruitmentUpdateRequestDto.getTeamIntroduction()).ifPresent(this::setTeamIntroduction);
         Optional.ofNullable(recruitmentUpdateRequestDto.getStartDate()).ifPresent(this::setStartDate);
         Optional.ofNullable(recruitmentUpdateRequestDto.getEndDate()).ifPresent(this::setEndDate);
+        Optional.ofNullable(recruitmentUpdateRequestDto.getAnnouncementDate()).ifPresent(this::setAnnouncementDate);
         Optional.ofNullable(recruitmentUpdateRequestDto.getProcessTimeline()).ifPresent(this::setProcessTimeline);
         Optional.ofNullable(recruitmentUpdateRequestDto.getApplicationType()).ifPresent(this::setApplicationType);
         Optional.ofNullable(recruitmentUpdateRequestDto.getJobDescription()).ifPresent(this::setJobDescription);
@@ -67,28 +71,27 @@ public class Recruitment {
         if (startDate.isAfter(endDate)) {
             throw new BaseException(ErrorCode.INVALID_DATE_RANGE);
         }
+        if (announcementDate != null && endDate.isAfter(announcementDate)) {
+            throw new BaseException(ErrorCode.INVALID_DATE_RANGE, "합격자 발표일은 모집 종료일 이후여야 합니다.");
+        }
     }
 
     /**
-     * 모집 종료일이 현재 날짜 기준 7일 이내인지 확인하고, 그렇지 않은 경우 예외를 발생시킵니다.
+     * 합격자 발표일부터 7일 동안만 합격 여부를 조회할 수 있습니다.
+     * 발표일이 없는 기존 공고는 모집 종료일을 발표일로 사용합니다.
      *
-     * <p>예외 발생 상황:</p>
-     * <ul>
-     *   <li>{@code BaseException} with {@code ErrorCode.RECRUITMENT_END_DATE_EXCEEDED} - 모집 종료일이 현재 날짜 기준 7일을 초과했거나, 아직 모집이 종료되지 않은 경우</li>
-     * </ul>
-     *
-     * @throws BaseException 위의 상황에 따라 {@code ErrorCode.RECRUITMENT_END_DATE_EXCEEDED}가 발생합니다.
+     * @throws BaseException 발표 전이거나 발표일로부터 7일이 지난 경우 {@code ErrorCode.INVALID_RECRUITMENT_CLOSURE_WINDOW}
      */
-    public void validateEndDateWithin7Days() {
-        LocalDate today = LocalDate.now();
-        LocalDate endDateLocal = this.endDate.toLocalDate();
+    public void validateAnnouncementPeriod() {
+        LocalDateTime openAt = getEffectiveAnnouncementDate();
+        LocalDate lastDay = openAt.toLocalDate().plusDays(RESULT_VIEW_DAYS);
 
-        if (endDateLocal.isBefore(today.minusDays(7)) || !this.isRecruitmentEnd()) {
+        if (LocalDateTime.now().isBefore(openAt) || LocalDate.now().isAfter(lastDay)) {
             throw new BaseException(ErrorCode.INVALID_RECRUITMENT_CLOSURE_WINDOW);
         }
     }
 
-    public boolean isRecruitmentEnd() {
-        return LocalDateTime.now().isAfter(endDate) || status.isClosed();
+    public LocalDateTime getEffectiveAnnouncementDate() {
+        return announcementDate != null ? announcementDate : endDate;
     }
 }

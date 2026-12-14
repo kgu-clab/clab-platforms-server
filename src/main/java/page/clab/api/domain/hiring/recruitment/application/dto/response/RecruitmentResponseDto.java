@@ -13,6 +13,7 @@ public class RecruitmentResponseDto {
     private String title;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
+    private LocalDateTime announcementDate;
     private ApplicationType applicationType;
     private String target;
     private String status;
