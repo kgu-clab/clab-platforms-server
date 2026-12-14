@@ -61,7 +61,7 @@ public enum ErrorCode {
     INVALID_FILE_ATTRIBUTE(HttpStatus.OK, "파일 속성이 유효하지 않습니다."),
     INVALID_GITHUB_URL(HttpStatus.OK, "유효하지 않은 GitHub URL입니다."),
     INVALID_PARENT_BOARD(HttpStatus.OK, "부모 게시판이 올바르지 않습니다."),
-    INVALID_RECRUITMENT_CLOSURE_WINDOW(HttpStatus.OK, "모집 종료일이 현재 날짜 기준 7일을 초과했거나, 아직 모집이 종료되지 않았습니다."),
+    INVALID_RECRUITMENT_CLOSURE_WINDOW(HttpStatus.OK, "합격자 발표 전이거나 발표일로부터 7일이 지났습니다."),
     INVALID_ROLE_CHANGE(HttpStatus.OK, "유효하지 않은 권한 변경입니다."),
     INVALID_SORT_DIRECTION(HttpStatus.OK, "지원하지 않는 정렬 방식입니다."),
     INVALID_VERIFICATION_REQUEST(HttpStatus.OK, "인증 요청 정보가 올바르지 않습니다."),

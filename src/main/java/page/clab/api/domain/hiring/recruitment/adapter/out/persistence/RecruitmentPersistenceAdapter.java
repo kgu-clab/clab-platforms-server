@@ -60,8 +60,8 @@ public class RecruitmentPersistenceAdapter implements
     }
 
     @Override
-    public List<Recruitment> findByEndDateBetween(LocalDateTime weekAgo, LocalDateTime now) {
-        return repository.findByEndDateBetween(weekAgo, now).stream()
+    public List<Recruitment> findByAnnouncementDateBetween(LocalDateTime from, LocalDateTime to) {
+        return repository.findByAnnouncementDateBetween(from, to).stream()
             .map(mapper::toDomain)
             .toList();
     }

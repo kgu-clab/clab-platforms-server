@@ -13,7 +13,7 @@ public interface RetrieveRecruitmentPort {
 
     List<Recruitment> findTop5ByOrderByCreatedAtDesc();
 
-    List<Recruitment> findByEndDateBetween(LocalDateTime weekAgo, LocalDateTime now);
+    List<Recruitment> findByAnnouncementDateBetween(LocalDateTime from, LocalDateTime to);
 
     List<Recruitment> findByStatus(RecruitmentStatus status);
 }

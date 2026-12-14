@@ -6,7 +6,7 @@ import page.clab.api.domain.hiring.application.domain.ApplicationType;
 
 @Getter
 @Builder
-public class RecruitmentEndDateResponseDto {
+public class RecruitmentAnnouncementDateResponseDto {
 
     private Long id;
     private ApplicationType applicationType;

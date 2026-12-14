@@ -25,7 +25,7 @@ public class ApplicationPassCheckService implements CheckApplicationPassStatusUs
         ApplicationId id = ApplicationId.create(studentId, recruitmentId);
         Recruitment recruitment = retrieveRecruitmentPort.getById(recruitmentId);
 
-        recruitment.validateEndDateWithin7Days();
+        recruitment.validateAnnouncementPeriod();
 
         return retrieveApplicationPort.findById(id)
             .map(mapper::toPassDto)

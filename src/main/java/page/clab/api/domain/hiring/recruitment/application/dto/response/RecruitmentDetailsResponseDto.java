@@ -14,6 +14,7 @@ public class RecruitmentDetailsResponseDto {
     private String teamIntroduction;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
+    private LocalDateTime announcementDate;
     private String processTimeline;
     private ApplicationType applicationType;
     private String jobDescription;
