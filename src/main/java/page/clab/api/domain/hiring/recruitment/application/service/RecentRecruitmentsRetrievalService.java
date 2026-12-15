@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import page.clab.api.domain.hiring.recruitment.application.dto.mapper.RecruitmentDtoMapper;
-import page.clab.api.domain.hiring.recruitment.application.dto.response.RecruitmentEndDateResponseDto;
+import page.clab.api.domain.hiring.recruitment.application.dto.response.RecruitmentAnnouncementDateResponseDto;
 import page.clab.api.domain.hiring.recruitment.application.dto.response.RecruitmentResponseDto;
 import page.clab.api.domain.hiring.recruitment.application.port.in.RetrieveRecentRecruitmentsUseCase;
 import page.clab.api.domain.hiring.recruitment.application.port.out.RetrieveRecruitmentPort;
@@ -29,13 +29,12 @@ public class RecentRecruitmentsRetrievalService implements RetrieveRecentRecruit
 
     @Transactional(readOnly = true)
     @Override
-    public List<RecruitmentEndDateResponseDto> retrieveRecruitmentsByEndDate() {
+    public List<RecruitmentAnnouncementDateResponseDto> retrieveRecruitmentsByAnnouncementDate() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime weekAgo = now.minusWeeks(1).with(LocalTime.MIN);
-        LocalDateTime endOfDay = now.with(LocalTime.MAX);
 
-        return retrieveRecruitmentPort.findByEndDateBetween(weekAgo, endOfDay).stream()
-            .map(mapper::toEndDateDto)
+        return retrieveRecruitmentPort.findByAnnouncementDateBetween(weekAgo, now).stream()
+            .map(mapper::toAnnouncementDateDto)
             .toList();
     }
 }

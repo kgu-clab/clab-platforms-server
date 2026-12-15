@@ -51,6 +51,8 @@ public class RecruitmentJpaEntity extends BaseEntity {
     @Column(nullable = false)
     private LocalDateTime endDate;
 
+    private LocalDateTime announcementDate;
+
     @Column(nullable = false)
     @Size(min = 1, max = 10000, message = "{size.recruitment.processTimeline}")
     private String processTimeline;
