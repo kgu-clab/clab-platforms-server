@@ -338,17 +338,20 @@ def getChangeLog() {
 
 def backupPostgres() {
     def BACKUP_FILE = "postgres_backup_${new Date().format('yyyy-MM-dd_HH-mm-ss')}.sql"
-    sh """
-        echo "Backing up PostgreSQL database to ${env.BACKUP_DIR}/${BACKUP_FILE}..."
-        docker exec -e PGPASSWORD=${env.PG_PASSWORD} ${env.POSTGRESQL_CONTAINER_NAME} sh -c 'pg_dumpall -c -U ${env.PG_USER} > ${env.BACKUP_DIR}/${BACKUP_FILE}'
-    """
+    withEnv(["PGPASSWORD=${env.PG_PASSWORD}"]) {
+        sh """
+            echo "Backing up PostgreSQL database to ${env.BACKUP_DIR}/${BACKUP_FILE}..."
+            docker exec -e PGPASSWORD ${env.POSTGRESQL_CONTAINER_NAME} sh -c 'pg_dumpall -c -U ${env.PG_USER} > ${env.BACKUP_DIR}/${BACKUP_FILE}'
+        """
+    }
 }
 
 def dockerLogin() {
-    sh """
+    sh '''
+        set +x
         echo "Logging in to Docker Hub..."
-        echo "${env.DOCKER_HUB_PASSWORD}" | docker login -u "${env.DOCKER_HUB_USER}" --password-stdin
-    """
+        printf '%s' "$DOCKER_HUB_PASSWORD" | docker login -u "$DOCKER_HUB_USER" --password-stdin
+    '''
 }
 
 def determineContainers() {
@@ -420,8 +423,11 @@ def performHealthCheck() {
         def elapsed = (System.currentTimeMillis() - start_time) / 1000
         echo "Checking health... ${elapsed} seconds elapsed."
         def status = sh(
-            script: """curl -s -u ${env.WHITELIST_ADMIN_USERNAME}:${env.WHITELIST_ADMIN_PASSWORD} \
-                http://${PUBLIC_IP}:${env.NEW_PORT}/actuator/health | grep 'UP'""",
+            script: """
+                set +x
+                curl -s -u "\$WHITELIST_ADMIN_USERNAME:\$WHITELIST_ADMIN_PASSWORD" \\
+                http://${PUBLIC_IP}:${env.NEW_PORT}/actuator/health | grep 'UP'
+            """,
             returnStatus: true
         )
         if (status == 0) {
