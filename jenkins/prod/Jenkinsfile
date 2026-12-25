@@ -107,32 +107,23 @@ pipeline {
             }
         }
 
-        stage('Backup Transfer and Deployment') {
-            parallel {
-                stage('Transfer Backup to Staging') {
-                    steps {
-                        script {
-                            FAILED_STAGE = env.STAGE_NAME
-                            transferBackupToStaging(BACKUP_FILE)
-                        }
-                    }
+        stage('Switch Traffic and Cleanup') {
+            steps {
+                script {
+                    FAILED_STAGE = env.STAGE_NAME
+                    switchTrafficAndCleanup()
                 }
+            }
+        }
 
-                stage('Restore Backup on Staging') {
-                    steps {
-                        script {
-                            FAILED_STAGE = env.STAGE_NAME
-                            restoreBackupOnStaging(BACKUP_FILE)
-                        }
-                    }
-                }
-
-                stage('Switch Traffic and Cleanup') {
-                    steps {
-                        script {
-                            FAILED_STAGE = env.STAGE_NAME
-                            switchTrafficAndCleanup()
-                        }
+        stage('Sync Backup to Staging') {
+            steps {
+                // Production is already live here, so a sync failure must not mark the deployment as failed
+                catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+                    script {
+                        FAILED_STAGE = env.STAGE_NAME
+                        transferBackupToStaging(env.BACKUP_FILE)
+                        restoreBackupOnStaging(env.BACKUP_FILE)
                     }
                 }
             }
@@ -143,6 +134,11 @@ pipeline {
         success {
             script {
                 sendBuildNotification(":rocket: Deployment completed successfully", env.NOTIFICATION_COLOR_SUCCESS)
+            }
+        }
+        unstable {
+            script {
+                sendBuildNotification(":warning: Deployment completed, but stage *${FAILED_STAGE}* failed", env.NOTIFICATION_COLOR_FAILURE)
             }
         }
         failure {
@@ -337,11 +333,11 @@ def getChangeLog() {
 }
 
 def backupPostgres() {
-    def BACKUP_FILE = "postgres_backup_${new Date().format('yyyy-MM-dd_HH-mm-ss')}.sql"
+    env.BACKUP_FILE = "postgres_backup_${new Date().format('yyyy-MM-dd_HH-mm-ss')}.sql"
     withEnv(["PGPASSWORD=${env.PG_PASSWORD}"]) {
         sh """
-            echo "Backing up PostgreSQL database to ${env.BACKUP_DIR}/${BACKUP_FILE}..."
-            docker exec -e PGPASSWORD ${env.POSTGRESQL_CONTAINER_NAME} sh -c 'pg_dumpall -c -U ${env.PG_USER} > ${env.BACKUP_DIR}/${BACKUP_FILE}'
+            echo "Backing up PostgreSQL database to ${env.BACKUP_DIR}/${env.BACKUP_FILE}..."
+            docker exec -e PGPASSWORD ${env.POSTGRESQL_CONTAINER_NAME} sh -c 'pg_dumpall -c -U ${env.PG_USER} > ${env.BACKUP_DIR}/${env.BACKUP_FILE}'
         """
     }
 }
