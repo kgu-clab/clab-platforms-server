@@ -354,10 +354,7 @@ def buildAndPushDockerImage() {
 def deployNewInstance() {
     sh """
         echo "Stopping and removing existing container if it exists"
-        if docker ps | grep -q ${env.DEPLOY_CONTAINER}; then
-            docker stop ${env.DEPLOY_CONTAINER}
-            docker rm ${env.DEPLOY_CONTAINER}
-        fi
+        docker rm -f ${env.DEPLOY_CONTAINER} || true
 
         echo "Running new container ${env.DEPLOY_CONTAINER} with image ${env.IMAGE_NAME}:${env.DEPLOY_CONTAINER}"
         docker run -d --name ${env.DEPLOY_CONTAINER} \\
@@ -429,5 +426,9 @@ def switchTrafficAndCleanup() {
             docker rm ${env.CURRENT_CONTAINER}
             echo "Removed old container ${env.CURRENT_CONTAINER}."
         fi
+
+        # Applied only after the switch: a crash-looping new container would otherwise stay in 'docker ps'
+        # and be mistaken for the live one by determineContainers()
+        docker update --restart unless-stopped ${env.DEPLOY_CONTAINER}
     """
 }
