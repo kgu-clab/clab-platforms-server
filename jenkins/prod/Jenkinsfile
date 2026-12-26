@@ -107,32 +107,23 @@ pipeline {
             }
         }
 
-        stage('Backup Transfer and Deployment') {
-            parallel {
-                stage('Transfer Backup to Staging') {
-                    steps {
-                        script {
-                            FAILED_STAGE = env.STAGE_NAME
-                            transferBackupToStaging(BACKUP_FILE)
-                        }
-                    }
+        stage('Switch Traffic and Cleanup') {
+            steps {
+                script {
+                    FAILED_STAGE = env.STAGE_NAME
+                    switchTrafficAndCleanup()
                 }
+            }
+        }
 
-                stage('Restore Backup on Staging') {
-                    steps {
-                        script {
-                            FAILED_STAGE = env.STAGE_NAME
-                            restoreBackupOnStaging(BACKUP_FILE)
-                        }
-                    }
-                }
-
-                stage('Switch Traffic and Cleanup') {
-                    steps {
-                        script {
-                            FAILED_STAGE = env.STAGE_NAME
-                            switchTrafficAndCleanup()
-                        }
+        stage('Sync Backup to Staging') {
+            steps {
+                // Production is already live here, so a sync failure must not mark the deployment as failed
+                catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+                    script {
+                        FAILED_STAGE = env.STAGE_NAME
+                        transferBackupToStaging(env.BACKUP_FILE)
+                        restoreBackupOnStaging(env.BACKUP_FILE)
                     }
                 }
             }
@@ -143,6 +134,11 @@ pipeline {
         success {
             script {
                 sendBuildNotification(":rocket: Deployment completed successfully", env.NOTIFICATION_COLOR_SUCCESS)
+            }
+        }
+        unstable {
+            script {
+                sendBuildNotification(":warning: Deployment completed, but stage *${FAILED_STAGE}* failed", env.NOTIFICATION_COLOR_FAILURE)
             }
         }
         failure {
@@ -337,18 +333,21 @@ def getChangeLog() {
 }
 
 def backupPostgres() {
-    def BACKUP_FILE = "postgres_backup_${new Date().format('yyyy-MM-dd_HH-mm-ss')}.sql"
-    sh """
-        echo "Backing up PostgreSQL database to ${env.BACKUP_DIR}/${BACKUP_FILE}..."
-        docker exec -e PGPASSWORD=${env.PG_PASSWORD} ${env.POSTGRESQL_CONTAINER_NAME} sh -c 'pg_dumpall -c -U ${env.PG_USER} > ${env.BACKUP_DIR}/${BACKUP_FILE}'
-    """
+    env.BACKUP_FILE = "postgres_backup_${new Date().format('yyyy-MM-dd_HH-mm-ss')}.sql"
+    withEnv(["PGPASSWORD=${env.PG_PASSWORD}"]) {
+        sh """
+            echo "Backing up PostgreSQL database to ${env.BACKUP_DIR}/${env.BACKUP_FILE}..."
+            docker exec -e PGPASSWORD ${env.POSTGRESQL_CONTAINER_NAME} sh -c 'pg_dumpall -c -U ${env.PG_USER} > ${env.BACKUP_DIR}/${env.BACKUP_FILE}'
+        """
+    }
 }
 
 def dockerLogin() {
-    sh """
+    sh '''
+        set +x
         echo "Logging in to Docker Hub..."
-        echo "${env.DOCKER_HUB_PASSWORD}" | docker login -u "${env.DOCKER_HUB_USER}" --password-stdin
-    """
+        printf '%s' "$DOCKER_HUB_PASSWORD" | docker login -u "$DOCKER_HUB_USER" --password-stdin
+    '''
 }
 
 def determineContainers() {
@@ -383,10 +382,7 @@ def buildAndPushDockerImage() {
 def deployNewInstance() {
     sh """
         echo "Stopping and removing existing container if it exists"
-        if docker ps | grep -q ${env.DEPLOY_CONTAINER}; then
-            docker stop ${env.DEPLOY_CONTAINER}
-            docker rm ${env.DEPLOY_CONTAINER}
-        fi
+        docker rm -f ${env.DEPLOY_CONTAINER} || true
 
         echo "Running new container ${env.DEPLOY_CONTAINER} with image ${env.IMAGE_NAME}:${env.DEPLOY_CONTAINER}"
         docker run -d --name ${env.DEPLOY_CONTAINER} \\
@@ -417,14 +413,17 @@ def performHealthCheck() {
     echo "Public IP address: ${PUBLIC_IP}"
 
     def start_time = System.currentTimeMillis()
-    def timeout = start_time + 150000  // 2.5 minutes
+    def timeout = start_time + 300000  // 5 minutes
 
     while (System.currentTimeMillis() < timeout) {
         def elapsed = (System.currentTimeMillis() - start_time) / 1000
         echo "Checking health... ${elapsed} seconds elapsed."
         def status = sh(
-            script: """curl -s -u ${env.WHITELIST_ADMIN_USERNAME}:${env.WHITELIST_ADMIN_PASSWORD} \
-                http://${PUBLIC_IP}:${env.NEW_PORT}/actuator/health | grep 'UP'""",
+            script: """
+                set +x
+                curl -s -u "\$WHITELIST_ADMIN_USERNAME:\$WHITELIST_ADMIN_PASSWORD" \\
+                http://${PUBLIC_IP}:${env.NEW_PORT}/actuator/health | grep 'UP'
+            """,
             returnStatus: true
         )
         if (status == 0) {
@@ -473,5 +472,9 @@ def switchTrafficAndCleanup() {
             docker rm ${env.CURRENT_CONTAINER}
             echo "Removed old container ${env.CURRENT_CONTAINER}."
         fi
+
+        # Applied only after the switch: a crash-looping new container would otherwise stay in 'docker ps'
+        # and be mistaken for the live one by determineContainers()
+        docker update --restart unless-stopped ${env.DEPLOY_CONTAINER}
     """
 }
